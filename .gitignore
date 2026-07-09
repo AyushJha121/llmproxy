@@ -1,0 +1,23 @@
+# Binaries
+/llmproxy
+/bin/
+*.exe
+
+# Local database files
+*.db
+*.db-wal
+*.db-shm
+
+# Environment / secrets
+.env
+.env.local
+
+# Go
+*.test
+*.out
+coverage.*
+
+# Editor / OS
+.DS_Store
+.idea/
+.vscode/

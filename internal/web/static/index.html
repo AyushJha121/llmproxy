@@ -1,0 +1,221 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>llmproxy · dashboard</title>
+  <style>
+    :root {
+      --bg: #0b0f17; --panel: #131926; --panel-2: #1a2233; --border: #232c40;
+      --text: #e6ebf5; --muted: #8b97ad; --accent: #6ea8fe; --accent-2: #4ade80;
+      --warn: #fbbf24; --danger: #f87171; --radius: 12px;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; background: var(--bg); color: var(--text); }
+    header {
+      display: flex; align-items: center; gap: 14px; padding: 16px 24px;
+      border-bottom: 1px solid var(--border); background: var(--panel);
+      position: sticky; top: 0; z-index: 10;
+    }
+    .logo { font-weight: 700; font-size: 18px; letter-spacing: -.02em; }
+    .logo .dot { color: var(--accent); }
+    .tag { color: var(--muted); font-size: 13px; }
+    .spacer { flex: 1; }
+    .keybox { display: flex; align-items: center; gap: 8px; }
+    input, select, textarea, button {
+      font: inherit; color: var(--text); background: var(--panel-2);
+      border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px;
+    }
+    input::placeholder { color: var(--muted); }
+    button { cursor: pointer; background: var(--accent); color: #0b0f17; border: none; font-weight: 600; }
+    button.secondary { background: var(--panel-2); color: var(--text); border: 1px solid var(--border); }
+    button:hover { filter: brightness(1.05); }
+    main { padding: 24px; max-width: 1100px; margin: 0 auto; }
+    .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 16px; }
+    .card { background: var(--panel); border: 1px solid var(--border); border-radius: var(--radius); padding: 18px 20px; }
+    .card .label { color: var(--muted); font-size: 13px; text-transform: uppercase; letter-spacing: .05em; }
+    .card .value { font-size: 30px; font-weight: 700; margin-top: 6px; letter-spacing: -.02em; }
+    .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-top: 16px; }
+    .panel { background: var(--panel); border: 1px solid var(--border); border-radius: var(--radius); padding: 18px 20px; margin-top: 16px; }
+    .panel h2 { font-size: 15px; margin: 0 0 12px; font-weight: 600; }
+    table { width: 100%; border-collapse: collapse; font-size: 13px; }
+    th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--border); white-space: nowrap; }
+    th { color: var(--muted); font-weight: 600; font-size: 12px; text-transform: uppercase; letter-spacing: .04em; }
+    td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
+    .pill { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 12px; font-weight: 600; }
+    .pill.ok { background: rgba(74,222,128,.15); color: var(--accent-2); }
+    .pill.err { background: rgba(248,113,113,.15); color: var(--danger); }
+    .pill.cache { background: rgba(110,168,254,.15); color: var(--accent); }
+    .tablewrap { overflow-x: auto; }
+    .muted { color: var(--muted); }
+    .playground textarea { width: 100%; min-height: 70px; resize: vertical; }
+    .playground .row { display: flex; gap: 10px; margin-top: 10px; align-items: center; flex-wrap: wrap; }
+    .out { margin-top: 12px; background: var(--panel-2); border: 1px solid var(--border); border-radius: 8px; padding: 12px; white-space: pre-wrap; font-size: 13px; min-height: 20px; }
+    .err-banner { background: rgba(248,113,113,.12); border: 1px solid var(--danger); color: var(--danger); padding: 10px 14px; border-radius: 8px; margin-bottom: 16px; display: none; }
+    @media (max-width: 720px) { .grid2 { grid-template-columns: 1fr; } }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="logo">llm<span class="dot">·</span>proxy</div>
+    <div class="tag">gateway dashboard</div>
+    <div class="spacer"></div>
+    <div class="keybox">
+      <input id="apikey" type="password" placeholder="API key (sk-...)" autocomplete="off" style="width: 220px" />
+      <button class="secondary" id="saveKey">Save</button>
+    </div>
+  </header>
+
+  <main>
+    <div class="err-banner" id="err"></div>
+
+    <div class="cards">
+      <div class="card"><div class="label">Requests</div><div class="value" id="m-req">–</div></div>
+      <div class="card"><div class="label">Total tokens</div><div class="value" id="m-tok">–</div></div>
+      <div class="card"><div class="label">Est. cost</div><div class="value" id="m-cost">–</div></div>
+      <div class="card"><div class="label">Window</div><div class="value" style="font-size:18px" id="m-window">last 24h</div></div>
+    </div>
+
+    <div class="panel playground">
+      <h2>Try it</h2>
+      <textarea id="prompt" placeholder="Say something to the gateway...">Hello! What can you do?</textarea>
+      <div class="row">
+        <input id="model" value="mock-model" style="width: 220px" placeholder="model" />
+        <button id="send">Send</button>
+        <span class="muted" id="sendmeta"></span>
+      </div>
+      <div class="out" id="out"></div>
+    </div>
+
+    <div class="grid2">
+      <div class="panel">
+        <h2>By model</h2>
+        <div class="tablewrap"><table>
+          <thead><tr><th>Model</th><th class="num">Reqs</th><th class="num">Tokens</th><th class="num">Cost</th></tr></thead>
+          <tbody id="by-model"><tr><td colspan="4" class="muted">No data yet</td></tr></tbody>
+        </table></div>
+      </div>
+      <div class="panel">
+        <h2>By provider</h2>
+        <div class="tablewrap"><table>
+          <thead><tr><th>Provider</th><th class="num">Reqs</th><th class="num">Tokens</th><th class="num">Cost</th></tr></thead>
+          <tbody id="by-provider"><tr><td colspan="4" class="muted">No data yet</td></tr></tbody>
+        </table></div>
+      </div>
+    </div>
+
+    <div class="panel">
+      <h2>Recent requests</h2>
+      <div class="tablewrap"><table>
+        <thead><tr>
+          <th>Time</th><th>Key</th><th>Model</th><th>Provider</th>
+          <th class="num">Tokens</th><th class="num">Cost</th><th class="num">Latency</th><th>Status</th>
+        </tr></thead>
+        <tbody id="recent"><tr><td colspan="8" class="muted">No requests yet — try the playground above.</td></tr></tbody>
+      </table></div>
+    </div>
+
+    <p class="muted" style="margin-top:20px; font-size:12px">
+      Auto-refreshing every 5s · <a href="/metrics" style="color:var(--accent)">/metrics</a> ·
+      <a href="/healthz" style="color:var(--accent)">/healthz</a>
+    </p>
+  </main>
+
+  <script>
+    const $ = (id) => document.getElementById(id);
+    const KEY_STORE = "llmproxy_api_key";
+    let apiKey = localStorage.getItem(KEY_STORE) || "sk-llmproxy-dev";
+    $("apikey").value = apiKey;
+
+    $("saveKey").onclick = () => {
+      apiKey = $("apikey").value.trim();
+      localStorage.setItem(KEY_STORE, apiKey);
+      refresh();
+    };
+
+    function fmtNum(n) { return (n || 0).toLocaleString(); }
+    function fmtCost(n) { return "$" + (n || 0).toFixed(4); }
+    function showErr(msg) { const e = $("err"); if (msg) { e.textContent = msg; e.style.display = "block"; } else { e.style.display = "none"; } }
+
+    async function api(path, opts = {}) {
+      const res = await fetch(path, {
+        ...opts,
+        headers: { "Authorization": "Bearer " + apiKey, "Content-Type": "application/json", ...(opts.headers || {}) },
+      });
+      if (!res.ok) {
+        let detail = res.status + " " + res.statusText;
+        try { const b = await res.json(); if (b.error && b.error.message) detail = b.error.message; } catch {}
+        throw new Error(detail);
+      }
+      return res.json();
+    }
+
+    function renderGroup(el, rows) {
+      if (!rows || !rows.length) { el.innerHTML = '<tr><td colspan="4" class="muted">No data yet</td></tr>'; return; }
+      el.innerHTML = rows.map(r =>
+        `<tr><td>${r.name}</td><td class="num">${fmtNum(r.requests)}</td><td class="num">${fmtNum(r.tokens)}</td><td class="num">${fmtCost(r.cost_usd)}</td></tr>`
+      ).join("");
+    }
+
+    function statusPill(rec) {
+      if (rec.cached) return '<span class="pill cache">cached</span>';
+      if (rec.status === "success") return '<span class="pill ok">success</span>';
+      return '<span class="pill err">error</span>';
+    }
+
+    async function refresh() {
+      try {
+        const stats = await api("/v1/admin/stats");
+        $("m-req").textContent = fmtNum(stats.total_requests);
+        $("m-tok").textContent = fmtNum(stats.total_tokens);
+        $("m-cost").textContent = fmtCost(stats.total_cost_usd);
+        renderGroup($("by-model"), stats.by_model);
+        renderGroup($("by-provider"), stats.by_provider);
+
+        const recent = await api("/v1/admin/requests?limit=25");
+        const rows = recent.requests || [];
+        if (!rows.length) {
+          $("recent").innerHTML = '<tr><td colspan="8" class="muted">No requests yet — try the playground above.</td></tr>';
+        } else {
+          $("recent").innerHTML = rows.map(r => {
+            const t = new Date(r.timestamp).toLocaleTimeString();
+            return `<tr>
+              <td>${t}</td><td>${r.key_name}</td><td>${r.model}</td><td>${r.provider}</td>
+              <td class="num">${fmtNum(r.total_tokens)}</td><td class="num">${fmtCost(r.cost_usd)}</td>
+              <td class="num">${fmtNum(r.latency_ms)}ms</td><td>${statusPill(r)}</td>
+            </tr>`;
+          }).join("");
+        }
+        showErr(null);
+      } catch (e) {
+        showErr("Failed to load stats: " + e.message);
+      }
+    }
+
+    $("send").onclick = async () => {
+      const btn = $("send"); btn.disabled = true; $("sendmeta").textContent = "sending...";
+      $("out").textContent = "";
+      const started = performance.now();
+      try {
+        const body = { model: $("model").value.trim(), messages: [{ role: "user", content: $("prompt").value }] };
+        const resp = await api("/v1/chat/completions", { method: "POST", body: JSON.stringify(body) });
+        const msg = resp.choices && resp.choices[0] && resp.choices[0].message ? resp.choices[0].message.content : JSON.stringify(resp);
+        $("out").textContent = msg;
+        const ms = Math.round(performance.now() - started);
+        const u = resp.usage || {};
+        $("sendmeta").textContent = `${ms}ms · ${u.total_tokens || 0} tokens`;
+        refresh();
+      } catch (e) {
+        $("out").textContent = "Error: " + e.message;
+        $("sendmeta").textContent = "";
+      } finally {
+        btn.disabled = false;
+      }
+    };
+
+    refresh();
+    setInterval(refresh, 5000);
+  </script>
+</body>
+</html>

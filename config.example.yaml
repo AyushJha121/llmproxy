@@ -1,0 +1,74 @@
+# llmproxy configuration example.
+#
+# Copy to config.yaml and adjust. Every field is optional — with no file present
+# the gateway runs a mock provider and a seeded dev key. Secrets should use
+# ${ENV_VAR} expansion so they stay out of version control.
+
+server:
+  addr: ":8080"
+  request_timeout: "120s"
+
+database:
+  # SQLite file path (default) or a postgres:// DSN, e.g.
+  #   url: "postgres://llmproxy:llmproxy@localhost:5432/llmproxy?sslmode=disable"
+  url: "llmproxy.db"
+
+cache:
+  enabled: true
+  ttl: "60s"
+
+rate_limit:
+  default_rpm: 120   # per-key requests/minute when a key doesn't set its own
+  burst: 20          # token-bucket burst allowance
+
+retry:
+  max_attempts: 3     # attempts per provider before failing over
+  base_backoff: "200ms"
+  max_backoff: "5s"
+
+# Upstream providers. `type` selects the adapter: openai | anthropic | mock.
+providers:
+  - name: openai
+    type: openai
+    base_url: "https://api.openai.com"
+    api_key: "${OPENAI_API_KEY}"
+    timeout: "120s"
+
+  - name: anthropic
+    type: anthropic
+    base_url: "https://api.anthropic.com"
+    api_key: "${ANTHROPIC_API_KEY}"
+    timeout: "120s"
+
+  # An OpenAI-compatible fallback (e.g. a local model server) is just another
+  # provider of type "openai" with a different base_url.
+  - name: local
+    type: openai
+    base_url: "http://localhost:11434"   # e.g. Ollama's OpenAI-compatible API
+    api_key: "not-needed"
+
+  - name: mock
+    type: mock
+
+# Model routing. First provider is primary; the rest are failover targets.
+# `model` may be exact ("gpt-4o") or a prefix glob ("gpt-*", "claude-*").
+routes:
+  - model: "gpt-*"
+    providers: ["openai", "local"]
+  - model: "claude-*"
+    providers: ["anthropic"]
+  - model: "mock-model"
+    providers: ["mock"]
+
+# Providers used when no route matches.
+default_providers: ["openai"]
+
+# Client API keys. Only SHA-256 hashes are stored; the plaintext lives here (or
+# behind ${ENV_VAR}). Each key gets its own rate limit.
+api_keys:
+  - name: "team-alpha"
+    key: "${LLMPROXY_KEY_ALPHA}"
+    rpm: 600
+  - name: "dev"
+    key: "sk-llmproxy-dev"
+    rpm: 120

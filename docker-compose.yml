@@ -1,0 +1,52 @@
+# Run the gateway with:  docker compose up --build
+# Dashboard:            http://localhost:8080/
+#
+# By default it uses SQLite on a named volume and runs the mock provider (no
+# keys required). To use real providers, create config.yaml (see
+# config.example.yaml), uncomment the config mount below, and pass credentials
+# via a .env file.
+#
+# To use Postgres instead of SQLite:
+#   docker compose --profile postgres up --build
+# and uncomment the DATABASE_URL and depends_on lines under the llmproxy service.
+
+services:
+  llmproxy:
+    build: .
+    ports:
+      - "8080:8080"
+    volumes:
+      - llmproxy-data:/data
+      # - ./config.yaml:/config/config.yaml:ro
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      DATABASE_URL: /data/llmproxy.db
+      # For Postgres, comment the line above and use:
+      # DATABASE_URL: postgres://llmproxy:llmproxy@postgres:5432/llmproxy?sslmode=disable
+    # depends_on:
+    #   postgres:
+    #     condition: service_healthy
+    restart: unless-stopped
+
+  postgres:
+    image: postgres:16-alpine
+    profiles: ["postgres"]
+    environment:
+      POSTGRES_USER: llmproxy
+      POSTGRES_PASSWORD: llmproxy
+      POSTGRES_DB: llmproxy
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U llmproxy"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+
+volumes:
+  llmproxy-data:
+  postgres-data:
